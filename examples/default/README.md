@@ -1,30 +1,38 @@
 # Default Example
 
-This example deploys a minimal, publicly reachable Acmebot instance on Azure
-Functions Flex Consumption. It is intended as a quickstart for evaluating the
-module and understanding the required Acmebot settings.
-
-It creates:
-
-- A resource group for the example deployment.
-- A Key Vault target for issued certificates.
-- A Function App with a system-assigned managed identity.
-- Identity-based Storage access for `AzureWebJobsStorage`.
-- Azure DNS as the ACME DNS-01 challenge provider.
-- Key Vault Certificates Officer and DNS Zone Contributor role assignments for
-  the Function App identity.
-
-This example does not configure App Service Authentication. The root module
-defaults to a private posture, so this example explicitly enables public network
-access and permissive IP restriction defaults for a low-friction deployment. For
-a private deployment, use the [`complete`](../complete) example.
+This example exposes the Function App and Storage Account over public networks
+and requires Microsoft Entra authentication for the dashboard. The system-assigned
+identity accesses Storage, Key Vault and Azure DNS. For private networking, use
+the [complete example](../complete).
 
 ## Deploy
 
-Before applying, replace `admin@example.com` in [main.tf](main.tf) with the email
-address used for the ACME account.
+> [!WARNING]
+> This quickstart grants the Function App's system-assigned identity DNS Zone
+> Contributor on the entire subscription. Use an isolated test subscription.
+> The [complete example](../complete) limits the grant to one resource group.
+
+Sign in as an Entra user in a subscription with public Azure DNS zones.
+The user needs permission to create resources and Azure
+role assignments, register Entra applications, create service principals and
+federated credentials, and assign app roles to users.
+
+Replace `admin@example.com` in [main.tf](main.tf) with your ACME contact address.
+No input variables are required.
+
+The [Entra configuration](../modules/entra) requires assignment to sign in.
+It grants the user running Terraform both `Acmebot.IssueCertificate` and
+`Acmebot.RevokeCertificate`. A dedicated user-assigned identity handles Easy
+Auth without a client secret. For automated deployments, use the complete
+example with an explicit operator.
 
 ```bash
 terraform init
 terraform apply
 ```
+
+This creates the infrastructure only. Follow the [package deployment
+instructions](../../README.md#operations) from this directory to deploy
+Acmebot with Azure CLI. Repeat that step after changing `local.acmebot_version`.
+Open the URL from `terraform output -raw dashboard_url`, sign in as the assigned
+operator, and check that the expected DNS zones appear.

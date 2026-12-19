@@ -13,9 +13,12 @@ locals {
   site_config_scm_use_main_ip_restriction       = coalesce(var.site_config.scm_use_main_ip_restriction, true)
   site_config_vnet_route_all_enabled            = coalesce(var.site_config.vnet_route_all_enabled, var.virtual_network_subnet_id != null)
 
-  storage_uses_user_assigned_identity = var.managed_identities.system_assigned == false ? true : var.storage_managed_identity.user_assigned_resource_id != null
-  storage_authentication_type         = local.storage_uses_user_assigned_identity ? "UserAssignedIdentity" : "SystemAssignedIdentity"
-  storage_managed_identity_client_id  = local.storage_uses_user_assigned_identity ? data.azapi_resource.storage_user_assigned_identity[0].output.properties.clientId : null
+  storage_uses_user_assigned_identity = coalesce(
+    var.storage_managed_identity.use_user_assigned,
+    !var.managed_identities.system_assigned ? true : var.storage_managed_identity.user_assigned_resource_id != null,
+  )
+  storage_authentication_type        = local.storage_uses_user_assigned_identity ? "UserAssignedIdentity" : "SystemAssignedIdentity"
+  storage_managed_identity_client_id = local.storage_uses_user_assigned_identity ? data.azapi_resource.storage_user_assigned_identity[0].output.properties.clientId : null
   storage_managed_identity_principal_id = local.storage_uses_user_assigned_identity ? (
     data.azapi_resource.storage_user_assigned_identity[0].output.properties.principalId
   ) : nonsensitive(module.this.system_assigned_mi_principal_id)
@@ -64,7 +67,10 @@ locals {
     var.application_insights.create,
     var.application_insights.resource_id == null,
   )
-  create_log_analytics_workspace = local.create_application_insights ? var.log_analytics_workspace.resource_id == null : false
+  create_log_analytics_workspace = local.create_application_insights ? coalesce(
+    var.log_analytics_workspace.create,
+    var.log_analytics_workspace.resource_id == null,
+  ) : false
 
   # Microsoft.OperationalInsights/workspaces naming must be 2-63 characters.
   log_analytics_workspace_name = coalesce(
@@ -158,7 +164,6 @@ locals {
     var.acmebot.dns_providers.route_53 != null ? {
       "Acmebot__Route53__AccessKey" = var.acmebot.dns_providers.route_53.access_key
       "Acmebot__Route53__SecretKey" = var.acmebot.dns_providers.route_53.secret_key
-      "Acmebot__Route53__Region"    = var.acmebot.dns_providers.route_53.region
     } : {},
     var.acmebot.dns_providers.trans_ip != null ? {
       "Acmebot__TransIp__CustomerName"   = var.acmebot.dns_providers.trans_ip.customer_name

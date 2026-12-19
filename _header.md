@@ -15,7 +15,7 @@ inputs for a private deployment; see the runnable examples for complete
 configurations.
 
 > [!IMPORTANT]
-> Azure Functions Flex Consumption currently returns a corrupted OneDeploy ARM
+> Azure Functions Flex Consumption can return a malformed OneDeploy ARM
 > response, so `terraform apply` can fail on the package deployment step even
 > when the package is deployed successfully. Until the platform issue is
 > resolved, set `skip_package_deployment = true` and deploy the package
@@ -24,13 +24,24 @@ configurations.
 ```hcl
 module "acmebot" {
   source  = "polymind-inc/acmebot/azurerm"
-  version = "~> 1.0"
+  version = "1.0.0-preview5"
 
   name      = "func-acmebot-module"
   parent_id = azurerm_resource_group.default.id
   location  = azurerm_resource_group.default.location
   tags = {
     workload = "acmebot"
+  }
+
+  skip_package_deployment = true
+
+  auth_settings = {
+    enabled = true
+    microsoft_entra = {
+      client_id                  = var.client_id
+      managed_identity_client_id = azurerm_user_assigned_identity.easy_auth.client_id
+      tenant_auth_endpoint       = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
+    }
   }
 
   acmebot = {
@@ -86,8 +97,11 @@ module "acmebot" {
   virtual_network_subnet_id = azurerm_subnet.functions.id
 
   managed_identities = {
-    system_assigned = true
+    system_assigned            = true
+    user_assigned_resource_ids = [azurerm_user_assigned_identity.easy_auth.id]
   }
+
+  depends_on = [azuread_application_federated_identity_credential.easy_auth]
 
   site_config = {
     vnet_route_all_enabled            = true
@@ -108,10 +122,11 @@ module "acmebot" {
 
 ## Examples
 
-Runnable examples are available under [`examples`](examples):
+Both examples use [secretless Microsoft Entra authentication](examples/modules/entra).
+By default, the signed-in Entra user receives the issue and revoke roles.
 
-- [`default`](examples/default) - A public quickstart with minimal networking, a system-assigned managed identity, a Key Vault target, and Azure DNS.
-- [`complete`](examples/complete) - A fully private deployment with VNET integration, Function App and Storage Account Private Endpoints, private DNS, a user-assigned managed identity, and a resource lock.
+- [`default`](examples/default) is a public quickstart with no required input variables. Use a test subscription because the workload receives DNS Zone Contributor across the subscription.
+- [`complete`](examples/complete) uses private endpoints, VNET integration and a resource lock. It limits DNS Zone Contributor to `dns_resource_group_name`. Set `operator_object_id` to keep the certificate operator independent of the deployment identity.
 
 ## Authentication
 
@@ -119,8 +134,12 @@ Omit `auth_settings` to leave App Service Authentication unconfigured. To
 explicitly disable it, set `auth_settings = { enabled = false }`; no provider
 credentials are required in that case.
 
-The [`complete`](examples/complete) example configures Microsoft Entra ID. For a
-custom OIDC provider such as Keycloak, use:
+The Acmebot dashboard requires authentication. The usage snippet above assumes an
+existing Entra application with the callback URL
+`https://<function-app-name>.azurewebsites.net/.auth/login/aad/callback`.
+Restrict sign-in to assigned users on its enterprise application and configure
+the [identity and federated credential](#secretless-microsoft-entra-authentication).
+For a custom OIDC provider such as Keycloak, use the following configuration.
 
 ```hcl
 auth_settings = {
@@ -257,6 +276,18 @@ Terraform 1.12 or later is now required. The existing module and current AVM
 dependencies rely on null-safe logical evaluation and write-only attributes
 that are unavailable with the former Terraform 1.10 minimum.
 
+### Upgrading from preview4
+
+Remove `acmebot.dns_providers.route_53.region`. Acmebot does not consume this
+setting. Remove any reserved keys from `additional_app_settings`, including
+case variants and generated custom OIDC secret names. The minimum AzAPI version
+is now 2.12.0, matching the AVM dependencies.
+
+The new workspace and Storage identity selectors are optional. Existing callers
+with known resource IDs can continue to omit them. The complete example now
+requires `dns_resource_group_name`. Both examples deploy the package separately.
+The module still deploys the package by default.
+
 ## Design Notes
 
 ### Core Inputs
@@ -296,9 +327,8 @@ that are unavailable with the former Terraform 1.10 minimum.
 
 - The module is private by default: Function App and Storage Account public
   network access default to disabled.
-- Quickstart examples explicitly enable public access and do not configure App
-  Service Authentication. Use them for evaluation, not as a locked-down
-  production baseline.
+- The default example enables public access and requires Entra sign-in. The
+  complete example also restricts ingress to a private endpoint.
 - When `virtual_network_subnet_id` is set, configure Storage private endpoints so
   the Function App can reach its Storage Account through Private Endpoint.
 - When Storage public access is disabled, configure `blob`, `queue`, and `table`
@@ -310,24 +340,31 @@ that are unavailable with the former Terraform 1.10 minimum.
 
 ### Operations
 
-- Azure Functions Flex Consumption currently returns a corrupted OneDeploy ARM
-  response, causing `azapi_resource.deployment` to fail even when the package is
+- Azure Functions Flex Consumption can return a [malformed OneDeploy ARM
+  response](https://github.com/polymind-inc/terraform-azurerm-acmebot/issues/4),
+  causing `azapi_resource.deployment` to fail even when the package is
   deployed successfully. Set `skip_package_deployment = true` to omit OneDeploy
   from Terraform and deploy the package out-of-band. `export_api_key` must remain
   `false` in this mode because Terraform cannot order the host key lookup after
   an external deployment.
-- The following command shows how to deploy the package after Terraform creates
-  the Function App. Replace the placeholders with the module output and desired
-  Acmebot version. The Azure CLI may still report the response parsing error;
-  verify the resulting deployment separately until the Azure platform issue is
-  resolved.
+- After `terraform apply`, run these commands from either example directory in
+  Bash with Azure CLI signed in to the deployment subscription. In your own root
+  configuration, expose `module.acmebot.resource_id` and the package version as
+  outputs named `function_app_resource_id` and `acmebot_version`. Repeat the
+  deployment when changing the package version.
 
   ```bash
+  app_id=$(terraform output -raw function_app_resource_id)
+  version=$(terraform output -raw acmebot_version)
+  package="https://github.com/polymind-inc/acmebot/releases/download/v${version}/acmebot.zip"
   az rest --method PUT \
-    --url "https://management.azure.com<function-app-resource-id>/extensions/onedeploy?api-version=2025-03-01" \
-    --body '{"properties":{"type":"zip","packageUri":"https://github.com/polymind-inc/acmebot/releases/download/v<version>/acmebot.zip","remoteBuild":false}}'
+    --url "https://management.azure.com${app_id}/extensions/onedeploy?api-version=2025-03-01" \
+    --body "{\"properties\":{\"type\":\"zip\",\"packageUri\":\"${package}\",\"remoteBuild\":false}}"
   ```
 
+- The CLI can also report a response parsing error. Check the deployment logs
+  and verify that the operator can sign in to the dashboard and list DNS zones
+  before retrying. The complete example requires private network access.
 - Set `log_analytics_workspace.resource_id` and/or
   `application_insights.resource_id` to reuse existing monitoring resources.
 - When `application_insights.resource_id` comes from a resource created in the
@@ -338,6 +375,29 @@ that are unavailable with the former Terraform 1.10 minimum.
   application_insights = {
     create      = false
     resource_id = azapi_resource.application_insights.id
+  }
+  ```
+
+- When creating a workspace alongside this module for a new Application Insights
+  component, set `log_analytics_workspace.create = false`. When keeping the
+  system identity and attaching a new Storage identity in the same plan, set
+  `storage_managed_identity.use_user_assigned = true`. These flags let Terraform
+  plan before Azure assigns the IDs.
+
+  ```hcl
+  log_analytics_workspace = {
+    create      = false
+    resource_id = azurerm_log_analytics_workspace.example.id
+  }
+
+  managed_identities = {
+    system_assigned            = true
+    user_assigned_resource_ids = [azurerm_user_assigned_identity.storage.id]
+  }
+
+  storage_managed_identity = {
+    use_user_assigned         = true
+    user_assigned_resource_id = azurerm_user_assigned_identity.storage.id
   }
   ```
 

@@ -887,3 +887,180 @@ run "storage_private_endpoint_subnet_must_differ_from_integration_subnet" {
 
   expect_failures = [var.virtual_network_subnet_id]
 }
+
+run "workspace_reuse_requires_id" {
+  command = plan
+
+  variables {
+    log_analytics_workspace = {
+      create = false
+    }
+  }
+
+  expect_failures = [var.log_analytics_workspace]
+}
+
+run "workspace_creation_rejects_id" {
+  command = plan
+
+  variables {
+    log_analytics_workspace = {
+      create      = true
+      resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-test/providers/Microsoft.OperationalInsights/workspaces/log-test"
+    }
+  }
+
+  expect_failures = [var.log_analytics_workspace]
+}
+
+run "storage_selection_requires_id" {
+  command = plan
+
+  variables {
+    storage_managed_identity = {
+      use_user_assigned = true
+    }
+  }
+
+  expect_failures = [var.storage_managed_identity]
+}
+
+run "system_storage_rejects_user_id" {
+  command = plan
+
+  variables {
+    managed_identities = { user_assigned_resource_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-storage"] }
+    storage_managed_identity = {
+      use_user_assigned         = false
+      user_assigned_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-storage"
+    }
+  }
+
+  expect_failures = [var.storage_managed_identity]
+}
+
+run "reserved_acmebot_double_underscore_ignores_case" {
+  command = plan
+
+  variables {
+    additional_app_settings = {
+      "acmebot__VaultBaseUrl" = "override"
+    }
+  }
+
+  expect_failures = [var.additional_app_settings]
+}
+
+run "reserved_acmebot_colon_ignores_case" {
+  command = plan
+
+  variables {
+    additional_app_settings = {
+      "ACMEBOT:Contacts" = "override"
+    }
+  }
+
+  expect_failures = [var.additional_app_settings]
+}
+
+run "reserved_storage_ignores_case" {
+  command = plan
+
+  variables {
+    additional_app_settings = {
+      "azurewebjobsstorage" = "override"
+    }
+  }
+
+  expect_failures = [var.additional_app_settings]
+}
+
+run "reserved_entra_secret_ignores_case" {
+  command = plan
+
+  variables {
+    additional_app_settings = {
+      "Microsoft_PROVIDER_AUTHENTICATION_SECRET" = "override"
+    }
+  }
+
+  expect_failures = [var.additional_app_settings]
+}
+
+run "reserved_entra_identity_ignores_case" {
+  command = plan
+
+  variables {
+    additional_app_settings = {
+      "override_use_mi_fic_assertion_clientid" = "override"
+    }
+  }
+
+  expect_failures = [var.additional_app_settings]
+}
+
+run "reserved_oidc_secret_ignores_case" {
+  command = plan
+
+  variables {
+    additional_app_settings = {
+      "custom_oidc_Sso.Provider_AUTHENTICATION_SECRET" = "override"
+    }
+  }
+
+  expect_failures = [var.additional_app_settings]
+}
+
+run "explicit_storage_and_workspace_selection" {
+  command = plan
+
+  variables {
+    managed_identities = { user_assigned_resource_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-storage"] }
+    storage_managed_identity = {
+      use_user_assigned         = true
+      user_assigned_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-storage"
+    }
+    log_analytics_workspace = {
+      create      = false
+      resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-test/providers/Microsoft.OperationalInsights/workspaces/log-test"
+    }
+  }
+
+  assert {
+    condition     = length(azapi_resource.log_analytics_workspace) == 0 && azapi_resource.application_insights[0].body.properties.WorkspaceResourceId == var.log_analytics_workspace.resource_id
+    error_message = "Application Insights should reuse the supplied workspace."
+  }
+
+  assert {
+    condition     = local.storage_authentication_type == "UserAssignedIdentity" && local.function_app_settings["AzureWebJobsStorage__clientId"] == "11111111-1111-1111-1111-111111111111"
+    error_message = "Deployment and host storage should use the selected identity even with system identity enabled."
+  }
+}
+
+run "route53_emits_only_supported_settings" {
+  command = plan
+
+  variables {
+    additional_app_settings = { CUSTOM_OIDC_LOG_LEVEL = "Info" }
+    acmebot = {
+      version      = "5.0.1"
+      mail_address = "test@example.com"
+      vault_uri    = "https://kv-test.vault.azure.net/"
+      dns_providers = {
+        route_53 = {
+          access_key = "test-access"
+          secret_key = "test-secret"
+        }
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      local.acmebot_app_settings["Acmebot__Route53__AccessKey"] == "test-access" &&
+      local.acmebot_app_settings["Acmebot__Route53__SecretKey"] == "test-secret" &&
+      !contains(keys(local.acmebot_app_settings), "Acmebot__Route53__Region")
+    )
+    error_message = "Route 53 should receive the credentials without the unsupported Region setting."
+  }
+}
