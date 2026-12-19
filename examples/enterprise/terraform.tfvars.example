@@ -1,0 +1,22 @@
+location                = "eastus2"
+operator_object_id      = "11111111-1111-1111-1111-111111111111"
+mail_address            = "admin@example.com"
+dns_resource_group_name = "rg-public-dns-acmebot"
+
+network = {
+  functions_subnet_id         = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-spoke/providers/Microsoft.Network/virtualNetworks/vnet-spoke/subnets/snet-functions"
+  private_endpoints_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-spoke/providers/Microsoft.Network/virtualNetworks/vnet-spoke/subnets/snet-private-endpoints"
+}
+
+monitor_scope = {
+  name                = "ampls-hub"
+  resource_group_name = "rg-monitor"
+}
+
+private_dns_zone_ids = {
+  sites = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-private-dns/providers/Microsoft.Network/privateDnsZones/privatelink.azurewebsites.net"
+  blob  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-private-dns/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net"
+  queue = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-private-dns/providers/Microsoft.Network/privateDnsZones/privatelink.queue.core.windows.net"
+  table = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-private-dns/providers/Microsoft.Network/privateDnsZones/privatelink.table.core.windows.net"
+  vault = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-private-dns/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net"
+}

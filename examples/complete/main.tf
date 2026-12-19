@@ -1,5 +1,5 @@
 locals {
-  acmebot_version   = "5.0.1"
+  acmebot_version   = "5.1.6"
   function_app_name = "func-acmebot-${random_string.random.result}"
 
   tags = {
