@@ -31,7 +31,23 @@ terraform init
 terraform apply
 ```
 
-This creates the infrastructure only. Follow the [package deployment
+### Grant admin consent before sign-in
+
+This application [requires assignment](https://learn.microsoft.com/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users),
+so operators cannot consent for themselves. Terraform creates the application
+and role assignments. A tenant administrator must grant consent separately.
+
+1. Run `terraform output -raw entra_application_client_id`.
+2. In the Microsoft Entra admin center, open **Entra ID > App registrations >
+   All applications** and find the registration by that application ID.
+3. Under **API permissions**, review the delegated Microsoft Graph sign-in
+   scopes (`openid`, `profile`, `email`). Have an authorized administrator
+   [grant admin consent](https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent)
+   for the tenant and verify the granted status.
+
+### Deploy and verify Acmebot
+
+Follow the [package deployment
 instructions](../../README.md#operations) from this directory to deploy
 Acmebot with Azure CLI. Repeat that step after changing `local.acmebot_version`.
 Open the URL from `terraform output -raw dashboard_url`, sign in as the assigned

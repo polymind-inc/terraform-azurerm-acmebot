@@ -32,6 +32,11 @@ output "acmebot_version" {
   value = local.acmebot_version
 }
 
+output "entra_application_client_id" {
+  description = "Application (client) ID to verify before granting admin consent."
+  value       = module.entra.auth_settings.microsoft_entra.client_id
+}
+
 output "dashboard_url" {
   value = "https://${local.function_app_name}.azurewebsites.net/"
 }
