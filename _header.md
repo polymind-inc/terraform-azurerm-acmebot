@@ -45,7 +45,7 @@ module "acmebot" {
   }
 
   acmebot = {
-    version      = "5.0.1"
+    version      = "5.1.6"
     mail_address = "admin@example.com"
     vault_uri    = azurerm_key_vault.default.vault_uri
 
@@ -122,11 +122,13 @@ module "acmebot" {
 
 ## Examples
 
-Both examples use [secretless Microsoft Entra authentication](examples/modules/entra).
-By default, the signed-in Entra user receives the issue and revoke roles.
+All examples use [secretless Microsoft Entra authentication](examples/modules/entra).
+The enterprise example requires an explicit certificate operator. The other
+examples default to granting the signed-in Entra user the issue and revoke roles.
 
 - [`default`](examples/default) is a public quickstart with no required input variables. Use a test subscription because the workload receives DNS Zone Contributor across the subscription.
 - [`complete`](examples/complete) uses private endpoints, VNET integration and a resource lock. It limits DNS Zone Contributor to `dns_resource_group_name`. Set `operator_object_id` to keep the certificate operator independent of the deployment identity.
+- [`enterprise`](examples/enterprise) deploys Acmebot into existing subnets and reuses private DNS zones and an Azure Monitor Private Link Scope. It includes private ZIP deployment instructions.
 
 ## Authentication
 

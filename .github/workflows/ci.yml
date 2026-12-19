@@ -45,6 +45,7 @@ jobs:
         - .
         - examples/default
         - examples/complete
+        - examples/enterprise
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +62,11 @@ jobs:
     - name: Validate Terraform
       working-directory: ${{ matrix.working-directory }}
       run: terraform validate
+
+    - name: Test enterprise example with mock providers
+      if: matrix.working-directory == 'examples/enterprise'
+      working-directory: examples/enterprise
+      run: terraform test -var-file=terraform.tfvars.example
 
   terraform-test:
     name: Terraform unit tests (${{ matrix.terraform-version }})
