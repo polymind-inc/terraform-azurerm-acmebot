@@ -72,22 +72,39 @@ The function app uses four user-assigned identities.
 | Acmebot | Key Vault Certificates Officer on the vault and DNS Zone Contributor on the public DNS resource group |
 | Storage | Runtime and package storage without shared keys |
 | Easy Auth | Microsoft Entra sign-in without a client secret |
-| Monitoring | Monitoring Metrics Publisher on the Application Insights component |
+| Monitoring | Monitoring Metrics Publisher on Application Insights for Functions host telemetry |
 
 Public access is disabled on the app, storage and vault. Both monitoring
 resources disable public ingestion, public queries and local authentication.
-The Functions host uses Microsoft Entra authentication for telemetry.
+The Functions host uses the monitoring identity for Microsoft Entra
+authentication. Acmebot 5.1.6 does not pass a credential to the .NET
+Worker's Azure Monitor exporter. Application Insights can therefore reject
+telemetry sent directly by the Worker when local authentication is disabled.
 
 ## Deploy
 
-Copy the sample values to a private file outside the repository. Replace all
+Copy the sample values to `$HOME/enterprise.tfvars` outside the repository. Replace all
 IDs, addresses and names. Set `operator_object_id` to an Entra user who should
 receive both issue and revoke roles. Use a protected Terraform backend.
 
+Sign in to Azure CLI and replace `<subscription-id>` with the target subscription
+ID so Terraform and Azure CLI use the same subscription. Saved plans can
+contain sensitive values. This Bash example keeps the plan in a private
+directory outside the checkout and removes it on exit.
+
 ```bash
-terraform init
-terraform plan -var-file="$HOME/enterprise.tfvars" -out=enterprise.tfplan
-terraform apply enterprise.tfplan
+(
+  set -eu
+  export ARM_SUBSCRIPTION_ID="<subscription-id>"
+  az account set --subscription "$ARM_SUBSCRIPTION_ID"
+
+  umask 077
+  plan_dir=$(mktemp -d "$HOME/acmebot.XXXXXXXX")
+  trap 'rm -f "$plan_dir/enterprise.tfplan" && rmdir "$plan_dir"' EXIT
+  terraform init
+  terraform plan -var-file="$HOME/enterprise.tfvars" -out="$plan_dir/enterprise.tfplan"
+  terraform apply "$plan_dir/enterprise.tfplan"
+)
 ```
 
 Follow the [admin consent steps](../complete/README.md#grant-admin-consent-before-sign-in)
@@ -120,8 +137,11 @@ uses a local ZIP without passing a GitHub release URL to Azure.
 2. Open the URL from `terraform output -raw dashboard_url` as the assigned
    operator and confirm the expected DNS zones are listed.
 3. Issue and renew a test certificate. Check the vault certificate version,
-   DNS challenge, firewall logs and telemetry in Application Insights.
-   Confirm both host and worker logs arrive with local authentication disabled.
+   DNS challenge and firewall logs.
+4. Confirm Functions host telemetry reaches Application Insights with local
+   authentication disabled. Check Worker telemetry separately. Missing Worker
+   telemetry alone does not indicate a failed deployment with Acmebot 5.1.6
+   (see [Identity and permissions](#identity-and-permissions)).
 
 For an offline plan with mocked providers, run
 `terraform test -var-file=terraform.tfvars.example` after initialization.
