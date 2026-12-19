@@ -34,7 +34,9 @@ variable "location" {
 variable "enable_telemetry" {
   type        = bool
   description = <<DESCRIPTION
-Whether to enable AVM telemetry on the underlying Azure Verified Modules consumed by this module. When `true`, the value is forwarded to every AVM child module's `enable_telemetry` input. Defaults to `false` because this module is a community pattern and is not an official Azure Verified Module; consumers must opt in explicitly to send telemetry through the AVM `modtm` provider.
+Whether to enable telemetry for all Azure Verified Modules (AVM) used by this module. Defaults to `false`.
+
+When enabled, the Storage Account and Web Site modules create subscription-scoped ARM deployments. The deployment identity needs `Microsoft.Resources/deployments/read`, `Microsoft.Resources/deployments/write`, and `Microsoft.Resources/deployments/delete` at subscription scope. Missing permissions can cause `terraform apply` to fail. Web Site telemetry can also produce plan changes on every run, even when the infrastructure is unchanged.
 DESCRIPTION
   default     = false
   nullable    = false
