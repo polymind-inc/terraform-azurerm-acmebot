@@ -1,4 +1,5 @@
 locals {
+  acmebot_version   = "5.0.1"
   function_app_name = "func-acmebot-${random_string.random.result}"
 
   tags = {
@@ -24,18 +25,6 @@ resource "random_string" "random" {
   special = false
 }
 
-resource "random_uuid" "user_impersonation" {}
-
-resource "random_uuid" "app_role_issue" {}
-
-resource "random_uuid" "app_role_revoke" {}
-
-resource "time_rotating" "default" {
-  rotation_days = 180
-}
-
-data "azuread_client_config" "current" {}
-
 data "azurerm_client_config" "current" {}
 
 resource "azurerm_resource_group" "default" {
@@ -53,77 +42,41 @@ resource "azurerm_user_assigned_identity" "acmebot" {
   tags                = local.tags
 }
 
-# Microsoft Entra application backing App Service Authentication.
-resource "azuread_application" "default" {
-  display_name    = "Acmebot ${random_string.random.result}"
-  identifier_uris = ["api://acmebot-${random_string.random.result}"]
-  owners          = [data.azuread_client_config.current.object_id]
+variable "operator_object_id" {
+  type        = string
+  description = "Object ID of the Entra user granted both certificate roles. Defaults to the signed-in user. Set explicitly for automated deployments."
+  default     = null
 
-  api {
-    requested_access_token_version = 2
-
-    oauth2_permission_scope {
-      admin_consent_description  = "Allow the application to access Acmebot on behalf of the signed-in user."
-      admin_consent_display_name = "Access Acmebot"
-      enabled                    = true
-      id                         = random_uuid.user_impersonation.result
-      type                       = "User"
-      user_consent_description   = "Allow the application to access Acmebot on your behalf."
-      user_consent_display_name  = "Access Acmebot"
-      value                      = "user_impersonation"
-    }
-  }
-
-  app_role {
-    allowed_member_types = ["User", "Application"]
-    description          = "Allow issuing and renewing certificates"
-    display_name         = "Acmebot.IssueCertificate"
-    enabled              = true
-    value                = "Acmebot.IssueCertificate"
-    id                   = random_uuid.app_role_issue.result
-  }
-
-  app_role {
-    allowed_member_types = ["User", "Application"]
-    description          = "Allow revoking certificates"
-    display_name         = "Acmebot.RevokeCertificate"
-    enabled              = true
-    value                = "Acmebot.RevokeCertificate"
-    id                   = random_uuid.app_role_revoke.result
-  }
-
-  web {
-    redirect_uris = ["https://${local.function_app_name}.azurewebsites.net/.auth/login/aad/callback"]
-
-    implicit_grant {
-      access_token_issuance_enabled = false
-      id_token_issuance_enabled     = true
-    }
+  validation {
+    condition     = var.operator_object_id == null || can(regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.operator_object_id))
+    error_message = "operator_object_id must be an Entra user object ID in UUID format."
   }
 }
 
-resource "azuread_service_principal" "default" {
-  client_id = azuread_application.default.client_id
-  owners    = [data.azuread_client_config.current.object_id]
+variable "dns_resource_group_name" {
+  type        = string
+  description = "Existing resource group containing the public Azure DNS zones in this subscription."
+  nullable    = false
 
-  app_role_assignment_required = false
+  validation {
+    condition     = length(trimspace(var.dns_resource_group_name)) > 0
+    error_message = "dns_resource_group_name must name an existing DNS resource group."
+  }
 }
 
-resource "azuread_application_password" "default" {
-  application_id = azuread_application.default.id
-  end_date       = timeadd(timestamp(), "8760h")
+data "azurerm_resource_group" "dns" {
+  name = var.dns_resource_group_name
+}
 
-  rotate_when_changed = {
-    rotation = time_rotating.default.id
-  }
+module "entra" {
+  source = "../modules/entra"
 
-  lifecycle {
-    create_before_destroy = true
-
-    ignore_changes = [
-      end_date
-    ]
-  }
+  operator_object_id  = var.operator_object_id
+  suffix              = random_string.random.result
+  function_app_name   = local.function_app_name
+  resource_group_name = azurerm_resource_group.default.name
+  location            = azurerm_resource_group.default.location
+  tags                = local.tags
 }
 
 # Key Vault holding issued certificates. Public network access is disabled and the
@@ -152,10 +105,9 @@ resource "azurerm_role_assignment" "keyvault_certificates_officer" {
   skip_service_principal_aad_check = true
 }
 
-# Acmebot creates DNS-01 challenge records in Azure DNS. Narrow the scope to the
-# resource group or zones that host your public DNS zones where possible.
+# Limit DNS-01 record management to the resource group containing the zones.
 resource "azurerm_role_assignment" "dns_zone_contributor" {
-  scope                            = "/subscriptions/${data.azurerm_client_config.current.subscription_id}"
+  scope                            = data.azurerm_resource_group.dns.id
   role_definition_name             = "DNS Zone Contributor"
   principal_id                     = azurerm_user_assigned_identity.acmebot.principal_id
   skip_service_principal_aad_check = true
@@ -192,10 +144,14 @@ module "acmebot" {
   public_network_access_enabled = false
   tags                          = local.tags
 
+  # Deploy the package after apply as described in the example README.
+  skip_package_deployment = true
+
   acmebot = {
-    version      = "5.0.1"
-    mail_address = "admin@example.com"
-    vault_uri    = azurerm_key_vault.default.vault_uri
+    app_role_required = true
+    version           = local.acmebot_version
+    mail_address      = "admin@example.com"
+    vault_uri         = azurerm_key_vault.default.vault_uri
 
     # Acmebot authenticates to Key Vault and Azure DNS with the user-assigned identity.
     managed_identity_client_id = azurerm_user_assigned_identity.acmebot.client_id
@@ -211,7 +167,7 @@ module "acmebot" {
   # AzureWebJobsStorage through the attached user-assigned identity.
   managed_identities = {
     system_assigned            = false
-    user_assigned_resource_ids = [azurerm_user_assigned_identity.acmebot.id]
+    user_assigned_resource_ids = [azurerm_user_assigned_identity.acmebot.id, module.entra.identity_resource_id]
   }
 
   storage_managed_identity = {
@@ -270,14 +226,7 @@ module "acmebot" {
     name = "lock-${local.function_app_name}"
   }
 
-  auth_settings = {
-    enabled = true
-    microsoft_entra = {
-      client_id            = azuread_application.default.client_id
-      client_secret        = azuread_application_password.default.value
-      tenant_auth_endpoint = "https://login.microsoftonline.com/${data.azuread_client_config.current.tenant_id}/v2.0"
-    }
-  }
+  auth_settings = module.entra.auth_settings
 
   # Ensure private DNS resolution is in place before the Function App is deployed
   # so it can reach Storage and Key Vault through their private endpoints.

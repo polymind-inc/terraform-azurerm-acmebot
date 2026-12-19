@@ -264,13 +264,16 @@ DESCRIPTION
 
 variable "additional_app_settings" {
   type        = map(string)
-  description = "Additional application settings to set on the Function App. Keys prefixed with `Acmebot__`, `Acmebot:`, or `AzureWebJobsStorage`, and the exact keys `MICROSOFT_PROVIDER_AUTHENTICATION_SECRET` and `OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID`, are reserved by this module."
+  description = "Additional Function App settings. Reserved keys are matched case-insensitively. These include the prefixes `Acmebot__`, `Acmebot:`, and `AzureWebJobsStorage`, the keys `MICROSOFT_PROVIDER_AUTHENTICATION_SECRET` and `OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID`, and the pattern `CUSTOM_OIDC_<name>_AUTHENTICATION_SECRET`."
   default     = {}
   sensitive   = true
 
   validation {
     condition = alltrue([
-      for key in keys(var.additional_app_settings) : !startswith(key, "Acmebot__") && !startswith(key, "Acmebot:") && !startswith(key, "AzureWebJobsStorage") && key != "MICROSOFT_PROVIDER_AUTHENTICATION_SECRET" && key != "OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID"
+      for key in keys(var.additional_app_settings) : !can(regex(
+        "(?i)^(Acmebot__|Acmebot:|AzureWebJobsStorage|MICROSOFT_PROVIDER_AUTHENTICATION_SECRET$|OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID$|CUSTOM_OIDC_.+_AUTHENTICATION_SECRET$)",
+        key
+      ))
     ])
     error_message = "additional_app_settings cannot override reserved Acmebot, AzureWebJobsStorage, or authentication secret settings."
   }
@@ -772,6 +775,7 @@ DESCRIPTION
 
 variable "log_analytics_workspace" {
   type = object({
+    create            = optional(bool)
     resource_id       = optional(string, null)
     name              = optional(string, null)
     retention_in_days = optional(number, 30)
@@ -780,6 +784,7 @@ variable "log_analytics_workspace" {
   description = <<DESCRIPTION
 Controls the Log Analytics workspace used by Application Insights.
 
+- `create` - (Optional) Whether to create a workspace for a new Application Insights component. Inferred from `resource_id` by default. Set to `false` when supplying an ID unknown until apply. An existing Application Insights component already has a workspace.
 - `resource_id` - (Optional) The resource ID of an existing Log Analytics workspace to use for Application Insights. When set, this module does not create a workspace.
 - `name` - (Optional) The name of the Log Analytics workspace. When unset, the module generates a CAF-aligned name using the `log` prefix.
 - `retention_in_days` - (Optional) The workspace retention period in days when the module creates the workspace. Defaults to `30`.
@@ -787,6 +792,13 @@ Controls the Log Analytics workspace used by Application Insights.
 DESCRIPTION
   default     = {}
   nullable    = false
+
+  validation {
+    condition = var.log_analytics_workspace.create == null || var.log_analytics_workspace.create == (
+      var.log_analytics_workspace.resource_id == null && coalesce(var.application_insights.create, var.application_insights.resource_id == null)
+    )
+    error_message = "Set log_analytics_workspace.create to true only when creating Application Insights without a supplied workspace ID. Otherwise set it to false or omit it."
+  }
 
   validation {
     condition = var.log_analytics_workspace.resource_id == null || can(provider::azapi::parse_resource_id(
@@ -896,15 +908,22 @@ variable "virtual_network_subnet_id" {
 
 variable "storage_managed_identity" {
   type = object({
+    use_user_assigned         = optional(bool)
     user_assigned_resource_id = optional(string, null)
   })
   description = <<DESCRIPTION
 Controls the managed identity used by `AzureWebJobsStorage` and Flex Consumption deployment storage.
 
+- `use_user_assigned` - (Optional) Whether to use a user-assigned identity for Storage. Inferred from `user_assigned_resource_id` by default. Set to `true` when the ID is unknown until apply and the system-assigned identity is also enabled.
 - `user_assigned_resource_id` - (Optional) The resource ID of an attached user-assigned managed identity. When unset, the Function App uses its system-assigned managed identity for Storage. The module always configures `AzureWebJobsStorage__credential = managedidentity`; when this value is set, it also sets `AzureWebJobsStorage__clientId` from this identity and configures Flex deployment storage with `UserAssignedIdentity`.
 DESCRIPTION
   default     = {}
   nullable    = false
+
+  validation {
+    condition     = var.storage_managed_identity.use_user_assigned == null || var.storage_managed_identity.use_user_assigned == (var.storage_managed_identity.user_assigned_resource_id != null)
+    error_message = "storage_managed_identity.use_user_assigned must be true when user_assigned_resource_id is set and false when it is null."
+  }
 
   validation {
     condition = var.storage_managed_identity.user_assigned_resource_id == null || can(provider::azapi::parse_resource_id(
@@ -1044,7 +1063,6 @@ variable "acmebot" {
       route_53 = optional(object({
         access_key = string
         secret_key = string
-        region     = optional(string, "us-east-1")
       }), null)
       trans_ip = optional(object({
         customer_name    = string
