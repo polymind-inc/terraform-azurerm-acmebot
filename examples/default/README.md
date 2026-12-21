@@ -33,17 +33,10 @@ terraform apply
 
 ### Grant admin consent before sign-in
 
-This application [requires assignment](https://learn.microsoft.com/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users),
-so operators cannot consent for themselves. Terraform creates the application
-and role assignments. A tenant administrator must grant consent separately.
-
-1. Run `terraform output -raw entra_application_client_id`.
-2. In the Microsoft Entra admin center, open **Entra ID > App registrations >
-   All applications** and find the registration by that application ID.
-3. Under **API permissions**, review the delegated Microsoft Graph sign-in
-   scopes (`openid`, `profile`, `email`). Have an authorized administrator
-   [grant admin consent](https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent)
-   for the tenant and verify the granted status.
+A tenant administrator must [grant consent](../complete/README.md#grant-admin-consent-before-sign-in)
+for the delegated Microsoft Graph scopes (`openid`, `profile`, `email`).
+Run the linked instructions from this directory to use this deployment's
+application ID.
 
 ### Deploy and verify Acmebot
 

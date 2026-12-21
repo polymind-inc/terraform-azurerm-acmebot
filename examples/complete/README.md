@@ -1,30 +1,20 @@
 # Complete Example
 
-This example deploys Acmebot with private networking, App Service Authentication,
-and separate managed identities for the workload and Easy Auth. It creates its
-own resource group, virtual network, subnets, private DNS zones, and private endpoints.
+This example creates a resource group and VNET for a private Acmebot deployment.
+The Function App, Storage Account and Key Vault use private endpoints and
+private DNS. Public access is disabled for all three.
 
-It demonstrates:
+Acmebot and `AzureWebJobsStorage` share a user-assigned identity with Key Vault
+Certificates Officer on the vault and DNS Zone Contributor on the selected
+resource group. Easy Auth uses a separate identity and federated credential.
 
-- A dedicated virtual network with a Flex Consumption VNET integration subnet
-  delegated to `Microsoft.App/environments`.
-- A separate private endpoint subnet for Key Vault, Storage, and the Function
-  App.
-- Private DNS zone groups for the Function App and Storage Account private
-  endpoints.
-- Public network access disabled on the Function App, Storage Account, and Key
-  Vault.
-- A user-assigned managed identity used by both Acmebot and `AzureWebJobsStorage`,
-  with Key Vault Certificates Officer and DNS Zone Contributor role assignments.
-- App Service Authentication backed by a Microsoft Entra application, with its
-  own managed identity and federated credential.
-- Zone-redundant Storage, 90-day Log Analytics retention, and a `CanNotDelete`
-  lock on the Function App.
+The example also enables zone-redundant Storage, 90-day Log Analytics retention
+and a `CanNotDelete` lock on the Function App.
 
 ## Deploy
 
 > [!IMPORTANT]
-> Use a fresh deployment for this preview. Applying over preview4 can replace
+> For upgrades from preview4, prefer a fresh deployment. Applying in place can replace
 > the Entra application, service principal and role IDs, losing consent and
 > assignments. The Function App lock can also block removal of the old OneDeploy
 > extension. Review the plan before applying to any existing environment.
@@ -46,18 +36,12 @@ dns_resource_group_name = "rg-dns"
 operator_object_id = "11111111-1111-1111-1111-111111111111"
 ```
 
-For interactive use, omit `operator_object_id` to assign both roles to the
-signed-in Entra user. Changing the user running Terraform then changes the
-operator on the next apply. For production, set a stable operator explicitly.
-When deploying with a service principal or managed identity, supply the object
-ID of the Entra **user** who will operate the dashboard. The roles accept users
-and groups only.
-
-The [Entra configuration](../modules/entra) requires assignment to sign in.
-It grants the operator both `Acmebot.IssueCertificate` and
-`Acmebot.RevokeCertificate`. A dedicated user-assigned identity handles Easy
-Auth without a client secret. The workload has DNS Zone Contributor on the
-specified resource group.
+The [Entra configuration](../modules/entra) grants the operator
+`Acmebot.IssueCertificate` and `Acmebot.RevokeCertificate`. Only assigned
+users can sign in. If you omit `operator_object_id`, the signed-in user becomes
+the operator on each apply. For automation, specify the Entra **user** who
+will operate the dashboard. Service principals and managed identities cannot
+receive these roles.
 
 ```bash
 terraform init
@@ -93,8 +77,6 @@ Access the dashboard from a network connected to the VNET with private DNS resol
 - The VNET integration subnet must be at least `/27`, delegated to
   `Microsoft.App/environments`, and separate from the private endpoint subnet.
 - Ensure the `Microsoft.App` resource provider is registered in the subscription.
-- Key Vault, Storage, and the Function App are reachable only through private
-  endpoints after deployment.
 - Terraform performs only control-plane operations during `apply`, so the machine
   running Terraform does not need private data-plane access to the VNET.
 - The `CanNotDelete` lock on the Function App is removed automatically by the

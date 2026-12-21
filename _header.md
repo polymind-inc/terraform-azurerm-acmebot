@@ -15,16 +15,15 @@ inputs for a private deployment; see the runnable examples for complete
 configurations.
 
 > [!IMPORTANT]
-> Azure Functions Flex Consumption can return a malformed OneDeploy ARM
-> response, so `terraform apply` can fail on the package deployment step even
-> when the package is deployed successfully. Until the platform issue is
-> resolved, set `skip_package_deployment = true` and deploy the package
-> out-of-band as described in [Operations](#operations).
+> By default, Terraform provisions the infrastructure and skips package
+> deployment. [Deploy Acmebot separately](#operations) after the first apply
+> and whenever you change `acmebot.version`. If upgrading from preview5,
+> [review the new default](#from-preview5) before applying.
 
 ```hcl
 module "acmebot" {
   source  = "polymind-inc/acmebot/azurerm"
-  version = "1.0.0-preview5"
+  version = "1.0.0"
 
   name      = "func-acmebot-module"
   parent_id = azurerm_resource_group.default.id
@@ -278,17 +277,37 @@ Terraform 1.12 or later is now required. The existing module and current AVM
 dependencies rely on null-safe logical evaluation and write-only attributes
 that are unavailable with the former Terraform 1.10 minimum.
 
-### Upgrading from preview4
+## Upgrading to 1.0.0
+
+### From preview5
+
+**`skip_package_deployment` now defaults to `true` instead of `false`.**
+Explicit settings keep their behavior. If you omitted the setting in preview5,
+choose one of these options before upgrading.
+
+- **Deploy separately (default).** Keep `export_api_key = false` and update
+  consumers of the now-null `api_key` output. [Deploy the package](#operations)
+  after the first apply and whenever you change `acmebot.version`.
+- **Keep OneDeploy.** Set `skip_package_deployment = false`. This is required
+  for `export_api_key = true`. See [Operations](#operations) for a known
+  OneDeploy issue.
+
+Pin the module to `1.0.0`, run `terraform init` and review `terraform plan`.
+Switching to separate deployment schedules removal of the OneDeploy extension
+(`azapi_resource.deployment[0]`) if tracked in state. A Function App
+`CanNotDelete` lock can block removal.
+
+### From preview4
 
 Remove `acmebot.dns_providers.route_53.region`. Acmebot does not consume this
 setting. Remove any reserved keys from `additional_app_settings`, including
 case variants and generated custom OIDC secret names. The minimum AzAPI version
 is now 2.12.0, matching the AVM dependencies.
 
-The new workspace and Storage identity selectors are optional. Existing callers
-with known resource IDs can continue to omit them. The complete example now
-requires `dns_resource_group_name`. Both examples deploy the package separately.
-The module still deploys the package by default.
+If your workspace and Storage identity IDs are known at plan time, you can
+omit the new selectors. The complete example requires `dns_resource_group_name`.
+Review its [upgrade warning](examples/complete#deploy) and the
+[preview5 migration steps](#from-preview5).
 
 ## Design Notes
 
@@ -327,33 +346,27 @@ The module still deploys the package by default.
 
 ### Networking
 
-- The module is private by default: Function App and Storage Account public
-  network access default to disabled.
-- The default example enables public access and requires Entra sign-in. The
-  complete example also restricts ingress to a private endpoint.
-- When `virtual_network_subnet_id` is set, configure Storage private endpoints so
-  the Function App can reach its Storage Account through Private Endpoint.
-- When Storage public access is disabled, configure `blob`, `queue`, and `table`
-  private endpoints.
-- The Flex Consumption VNET integration subnet cannot host private endpoints, so
-  use a separate subnet for private endpoints.
+- Public network access is disabled by default for the Function App and
+  Storage Account.
+- Configure `blob`, `queue` and `table` private endpoints when Storage public
+  access is disabled or `virtual_network_subnet_id` is set. Use a separate
+  subnet because the Flex Consumption integration subnet cannot host private
+  endpoints.
 - `acmebot.use_system_name_server` controls whether Acmebot uses the platform DNS
   resolver instead of Google Public DNS for ACME challenge verification.
 
 ### Operations
 
-- Azure Functions Flex Consumption can return a [malformed OneDeploy ARM
-  response](https://github.com/polymind-inc/terraform-azurerm-acmebot/issues/4),
-  causing `azapi_resource.deployment` to fail even when the package is
-  deployed successfully. Set `skip_package_deployment = true` to omit OneDeploy
-  from Terraform and deploy the package out-of-band. `export_api_key` must remain
-  `false` in this mode because Terraform cannot order the host key lookup after
-  an external deployment.
-- After `terraform apply`, run these commands from either example directory in
-  Bash with Azure CLI signed in to the deployment subscription. In your own root
-  configuration, expose `module.acmebot.resource_id` and the package version as
-  outputs named `function_app_resource_id` and `acmebot_version`. Repeat the
-  deployment when changing the package version.
+- With Terraform-managed deployment, a [malformed OneDeploy response](https://github.com/polymind-inc/terraform-azurerm-acmebot/issues/4)
+  can cause `terraform apply` to fail even after Azure deploys the package.
+  Separate deployment avoids this failure but requires `export_api_key = false`
+  because Terraform cannot schedule the key lookup after an external deployment.
+- For [enterprise](examples/enterprise#deploy-an-approved-zip), deploy the
+  approved ZIP from a private runner. For default and complete, sign in to
+  the target subscription with Azure CLI and run the following Bash commands
+  from the example directory after `terraform apply`. For your own configuration,
+  expose `module.acmebot.resource_id` and the package version as outputs named
+  `function_app_resource_id` and `acmebot_version`.
 
   ```bash
   app_id=$(terraform output -raw function_app_resource_id)
@@ -364,9 +377,10 @@ The module still deploys the package by default.
     --body "{\"properties\":{\"type\":\"zip\",\"packageUri\":\"${package}\",\"remoteBuild\":false}}"
   ```
 
-- The CLI can also report a response parsing error. Check the deployment logs
-  and verify that the operator can sign in to the dashboard and list DNS zones
-  before retrying. The complete example requires private network access.
+- Azure CLI can return exit code 0 with a non-JSON response warning. Check
+  deployment history and the registered functions before retrying. Verify
+  that the operator can sign in to the dashboard and list DNS zones.
+  The complete example requires private network access for dashboard checks.
 - Set `log_analytics_workspace.resource_id` and/or
   `application_insights.resource_id` to reuse existing monitoring resources.
 - When `application_insights.resource_id` comes from a resource created in the
