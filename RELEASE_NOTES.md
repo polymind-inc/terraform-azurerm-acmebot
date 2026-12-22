@@ -11,6 +11,8 @@
   package version unchanged.
 - The complete example fixes a recurring subnet update by matching Azure's
   delegation action for `Microsoft.App/environments`.
+- The Function App now sets the Application Insights `hidden-link` tag so
+  opening the app in the Azure portal no longer causes Terraform to remove it.
 
 ## Requirements and migration
 

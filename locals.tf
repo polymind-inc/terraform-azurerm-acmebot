@@ -86,6 +86,7 @@ locals {
     local.create_log_analytics_workspace ? azapi_resource.log_analytics_workspace[0].id :
     data.azapi_resource.application_insights[0].output.properties.WorkspaceResourceId
   )
+  application_insights_resource_id       = local.create_application_insights ? azapi_resource.application_insights[0].id : var.application_insights.resource_id
   application_insights_connection_string = local.create_application_insights ? azapi_resource.application_insights[0].output.properties.ConnectionString : data.azapi_resource.application_insights[0].output.properties.ConnectionString
 
   acmebot_managed_identity_client_id = nonsensitive(var.acmebot.managed_identity_client_id)

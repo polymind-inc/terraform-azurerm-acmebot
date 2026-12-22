@@ -119,7 +119,15 @@ module "this" {
   location         = var.location
   parent_id        = local.resource_group_id
   enable_telemetry = var.enable_telemetry
-  tags             = var.tags
+
+  # Match the provider namespace casing used by the Azure portal.
+  tags = merge(var.tags, {
+    "hidden-link: /app-insights-resource-id" = replace(
+      local.application_insights_resource_id,
+      "/(?i)providers/microsoft[.]insights/components/",
+      "providers/microsoft.insights/components"
+    )
+  })
 
   kind                     = "functionapp"
   os_type                  = "Linux"
