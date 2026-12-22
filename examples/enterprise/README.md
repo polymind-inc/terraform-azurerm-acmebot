@@ -83,9 +83,9 @@ telemetry sent directly by the Worker when local authentication is disabled.
 
 ## Deploy
 
-Copy the sample values to `$HOME/enterprise.tfvars` outside the repository. Replace all
-IDs, addresses and names. Set `operator_object_id` to an Entra user who should
-receive both issue and revoke roles. Use a protected Terraform backend.
+Copy [terraform.tfvars.example](terraform.tfvars.example) to
+`$HOME/enterprise.tfvars` outside the repository. Replace all IDs, addresses
+and names. Use a protected Terraform backend.
 
 Sign in to Azure CLI and replace `<subscription-id>` with the target subscription
 ID so Terraform and Azure CLI use the same subscription. Saved plans can

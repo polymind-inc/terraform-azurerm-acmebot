@@ -102,9 +102,47 @@ run "default_inputs_plan_successfully" {
   command = plan
 
   assert {
-    condition     = length(azapi_resource.deployment) == 1
-    error_message = "The Acmebot package should be deployed by default."
+    condition     = length(azapi_resource.deployment) == 0
+    error_message = "The module should skip OneDeploy by default."
   }
+
+  assert {
+    condition     = length(data.azapi_resource_action.function_host_keys) == 0 && output.api_key == null
+    error_message = "The module should neither read nor export host keys by default."
+  }
+}
+
+run "onedeploy_can_be_enabled" {
+  command = plan
+
+  variables {
+    skip_package_deployment = false
+    export_api_key          = true
+  }
+
+  assert {
+    condition     = length(azapi_resource.deployment) == 1 && length(data.azapi_resource_action.function_host_keys) == 1
+    error_message = "Explicit OneDeploy and host key export should plan both operations."
+  }
+
+  assert {
+    condition = (
+      azapi_resource.deployment[0].body.properties.type == "zip" &&
+      azapi_resource.deployment[0].body.properties.packageUri == "https://github.com/polymind-inc/acmebot/releases/download/v5.0.1/acmebot.zip" &&
+      azapi_resource.deployment[0].body.properties.remoteBuild == false
+    )
+    error_message = "OneDeploy should use the requested prebuilt Acmebot release without a remote build."
+  }
+}
+
+run "default_package_deployment_cannot_export_api_key" {
+  command = plan
+
+  variables {
+    export_api_key = true
+  }
+
+  expect_failures = [var.skip_package_deployment]
 }
 
 run "app_roles_can_be_required" {

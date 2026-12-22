@@ -970,8 +970,8 @@ variable "instance_memory_in_mb" {
 
 variable "skip_package_deployment" {
   type        = bool
-  description = "Whether to skip deploying the Acmebot package through OneDeploy. When true, the package must be deployed out-of-band and export_api_key must be false. Known issue: Azure Functions Flex Consumption currently returns a corrupted OneDeploy ARM response, so the default (`false`) can fail `terraform apply` even when the package is deployed; set this to `true` and deploy the package out-of-band until the platform issue is resolved."
-  default     = false
+  description = "Defaults to `true`. Deploy the Acmebot package separately after initial provisioning and each package version change. Set to `false` to let Terraform deploy through OneDeploy. A malformed OneDeploy response can cause `terraform apply` to fail even when Azure deploys the package successfully."
+  default     = true
   nullable    = false
 
   validation {
@@ -982,7 +982,7 @@ variable "skip_package_deployment" {
 
 variable "export_api_key" {
   type        = bool
-  description = "Whether to read and export the default function host key as output."
+  description = "Whether to read and export the default function host key as output. Requires `skip_package_deployment = false`."
   default     = false
   nullable    = false
 }
