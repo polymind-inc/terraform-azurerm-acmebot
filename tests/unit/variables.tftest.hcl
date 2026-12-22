@@ -101,6 +101,24 @@ variables {
 run "default_inputs_plan_successfully" {
   command = plan
 
+  override_resource {
+    target          = azapi_resource.application_insights[0]
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-acmebot-test/providers/Microsoft.Insights/components/appi-Test"
+      output = {
+        properties = {
+          ConnectionString = "InstrumentationKey=33333333-3333-3333-3333-333333333333"
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = module.this.resource.tags["hidden-link: /app-insights-resource-id"] == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-acmebot-test/providers/microsoft.insights/components/appi-Test"
+    error_message = "The Function App should link to the created Application Insights component using Azure portal casing."
+  }
+
   assert {
     condition     = length(azapi_resource.deployment) == 0
     error_message = "The module should skip OneDeploy by default."
@@ -493,6 +511,10 @@ run "existing_monitoring_resources_plan_successfully" {
   command = plan
 
   variables {
+    tags = {
+      environment = "test"
+    }
+
     log_analytics_workspace = {
       resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-observability/providers/Microsoft.OperationalInsights/workspaces/log-acmebot"
     }
@@ -500,6 +522,11 @@ run "existing_monitoring_resources_plan_successfully" {
     application_insights = {
       resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-observability/providers/Microsoft.Insights/components/appi-acmebot"
     }
+  }
+
+  assert {
+    condition     = module.this.resource.tags["environment"] == "test" && module.this.resource.tags["hidden-link: /app-insights-resource-id"] == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-observability/providers/microsoft.insights/components/appi-acmebot"
+    error_message = "The Function App should preserve user tags and link to the existing Application Insights component."
   }
 }
 
