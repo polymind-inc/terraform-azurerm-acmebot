@@ -1163,3 +1163,9 @@ DESCRIPTION
     error_message = "At least one acmebot.dns_providers entry must be configured."
   }
 }
+
+variable "key_vault_reference_identity" {
+  description = "The identity used for key vault references."
+  type        = string
+  default     = null
+}
