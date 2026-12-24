@@ -741,6 +741,14 @@ Type: `number`
 
 Default: `2048`
 
+### <a name="input_key_vault_reference_identity"></a> [key\_vault\_reference\_identity](#input\_key\_vault\_reference\_identity)
+
+Description: The resource ID of a user-assigned managed identity attached through managed_identities.user_assigned_resource_ids to use for Key Vault references, or null to use the system-assigned identity.
+
+Type: `string`
+
+Default: `null`
+
 ### <a name="input_lock"></a> [lock](#input\_lock)
 
 Description: Controls the Resource Lock configuration for the Function App.
