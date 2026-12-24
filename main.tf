@@ -152,6 +152,8 @@ module "this" {
 
   application_insights_connection_string = local.application_insights_connection_string
 
+  key_vault_reference_identity = var.key_vault_reference_identity
+
   app_settings = local.function_app_settings
 
   managed_identities = {

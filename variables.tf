@@ -1163,3 +1163,22 @@ DESCRIPTION
     error_message = "At least one acmebot.dns_providers entry must be configured."
   }
 }
+
+variable "key_vault_reference_identity" {
+  description = "The resource ID of a user-assigned managed identity attached through managed_identities.user_assigned_resource_ids to use for Key Vault references, or null to use the system-assigned identity."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.key_vault_reference_identity == null || can(provider::azapi::parse_resource_id(
+      "Microsoft.ManagedIdentity/userAssignedIdentities",
+      var.key_vault_reference_identity
+    ))
+    error_message = "key_vault_reference_identity must be a valid user-assigned managed identity resource ID."
+  }
+
+  validation {
+    condition     = var.key_vault_reference_identity == null ? true : contains([for resource_id in var.managed_identities.user_assigned_resource_ids : lower(resource_id)], lower(var.key_vault_reference_identity))
+    error_message = "key_vault_reference_identity must also be attached through managed_identities.user_assigned_resource_ids."
+  }
+}
