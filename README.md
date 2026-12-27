@@ -743,7 +743,7 @@ Default: `2048`
 
 ### <a name="input_key_vault_reference_identity_resource_id"></a> [key\_vault\_reference\_identity\_resource\_id](#input\_key\_vault\_reference\_identity\_resource\_id)
 
-Description: The resource ID of a user-assigned managed identity attached through managed\_identities.user\_assigned\_resource\_ids to use for Key Vault references, or null to use the system-assigned identity.
+Description: The resource ID of an attached user-assigned managed identity to use for Key Vault references. When null, the module selects the system-assigned identity if enabled; otherwise it omits the setting, which does not clear a previously configured identity.
 
 Type: `string`
 

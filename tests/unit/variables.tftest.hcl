@@ -1201,6 +1201,76 @@ run "key_vault_reference_identity_resource_id_default" {
 
   assert {
     condition     = module.this.resource.body.properties.keyVaultReferenceIdentity == "SystemAssigned"
-    error_message = "The Function App must not have a Key Vault reference identity by default and should use the system-assigned identity."
+    error_message = "The Function App must explicitly select the system-assigned identity for Key Vault references by default."
+  }
+}
+
+run "key_vault_reference_identity_user_assigned_without_system_assigned" {
+  command = plan
+
+  variables {
+    managed_identities = {
+      system_assigned = false
+      user_assigned_resource_ids = [
+        "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
+      ]
+    }
+
+    storage_managed_identity = {
+      user_assigned_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
+    }
+
+    acmebot = {
+      version                    = "5.0.1"
+      mail_address               = "test@example.com"
+      vault_uri                  = "https://kv-acmebot-test.vault.azure.net/"
+      managed_identity_client_id = "11111111-1111-1111-1111-111111111111"
+      dns_providers = {
+        azure_dns = {
+          subscription_id = "00000000-0000-0000-0000-000000000000"
+        }
+      }
+    }
+
+    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
+  }
+
+  assert {
+    condition     = module.this.resource.body.properties.keyVaultReferenceIdentity == var.key_vault_reference_identity_resource_id
+    error_message = "The selected user-assigned identity must be used even when the system-assigned identity is disabled."
+  }
+}
+
+run "key_vault_reference_identity_resource_id_default_no_system_assigned" {
+  command = plan
+
+  variables {
+    managed_identities = {
+      system_assigned = false
+      user_assigned_resource_ids = [
+        "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
+      ]
+    }
+
+    storage_managed_identity = {
+      user_assigned_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
+    }
+
+    acmebot = {
+      version                    = "5.0.1"
+      mail_address               = "test@example.com"
+      vault_uri                  = "https://kv-acmebot-test.vault.azure.net/"
+      managed_identity_client_id = "11111111-1111-1111-1111-111111111111"
+      dns_providers = {
+        azure_dns = {
+          subscription_id = "00000000-0000-0000-0000-000000000000"
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = module.this.resource.body.properties.keyVaultReferenceIdentity == null
+    error_message = "The Function App must not have a Key Vault reference identity when system-assigned identity is disabled."
   }
 }

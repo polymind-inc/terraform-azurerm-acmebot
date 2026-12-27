@@ -945,7 +945,7 @@ DESCRIPTION
 }
 
 variable "key_vault_reference_identity_resource_id" {
-  description = "The resource ID of a user-assigned managed identity attached through managed_identities.user_assigned_resource_ids to use for Key Vault references, or null to use the system-assigned identity."
+  description = "The resource ID of an attached user-assigned managed identity to use for Key Vault references. When null, the module selects the system-assigned identity if enabled; otherwise it omits the setting, which does not clear a previously configured identity."
   type        = string
   default     = null
 
