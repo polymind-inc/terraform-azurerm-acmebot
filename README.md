@@ -741,9 +741,9 @@ Type: `number`
 
 Default: `2048`
 
-### <a name="input_key_vault_reference_identity"></a> [key\_vault\_reference\_identity](#input\_key\_vault\_reference\_identity)
+### <a name="input_key_vault_reference_identity_resource_id"></a> [key\_vault\_reference\_identity\_resource\_id](#input\_key\_vault\_reference\_identity\_resource\_id)
 
-Description: The resource ID of a user-assigned managed identity attached through managed_identities.user_assigned_resource_ids to use for Key Vault references, or null to use the system-assigned identity.
+Description: The resource ID of a user-assigned managed identity attached through managed\_identities.user\_assigned\_resource\_ids to use for Key Vault references, or null to use the system-assigned identity.
 
 Type: `string`
 
@@ -793,7 +793,7 @@ Default: `{}`
 
 ### <a name="input_managed_identities"></a> [managed\_identities](#input\_managed\_identities)
 
-Description: Controls the Managed Identity configuration on the Function App. A system-assigned managed identity is enabled by default and is used for Storage when `storage_managed_identity.user_assigned_resource_id` is unset. A user-assigned managed identity can also be attached and selected by Acmebot with `acmebot.managed_identity_client_id`, and selected for Storage with `storage_managed_identity.user_assigned_resource_id`.
+Description: Controls the Managed Identity configuration on the Function App. A system-assigned managed identity is enabled by default and is used for Storage when `storage_managed_identity.user_assigned_resource_id` is unset. It is also used for Key Vault references when `key_vault_reference_identity_resource_id` is unset. A user-assigned managed identity can also be attached and selected by Acmebot with `acmebot.managed_identity_client_id`, and selected for Storage with `storage_managed_identity.user_assigned_resource_id`.
 
 - `system_assigned` - (Optional) Whether to enable a system-assigned managed identity. Defaults to `true`. Can be `false` only when Storage and Acmebot are both configured to use an attached user-assigned managed identity.
 - `user_assigned_resource_ids` - (Optional) A set of user-assigned managed identity resource IDs to attach to the Function App.

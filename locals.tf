@@ -271,4 +271,6 @@ locals {
     storage_queue_data_contributor = "${local.subscription_resource_id}/providers/Microsoft.Authorization/roleDefinitions/974c5e8b-45b9-4653-ba55-5f855dd0fb88"
     storage_table_data_contributor = "${local.subscription_resource_id}/providers/Microsoft.Authorization/roleDefinitions/0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3"
   }
+
+  key_vault_reference_identity = var.key_vault_reference_identity_resource_id ? var.key_vault_reference_identity_resource_id : "SystemAssigned"
 }

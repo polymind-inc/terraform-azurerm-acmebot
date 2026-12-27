@@ -399,7 +399,7 @@ variable "managed_identities" {
     user_assigned_resource_ids = optional(set(string), [])
   })
   description = <<DESCRIPTION
-Controls the Managed Identity configuration on the Function App. A system-assigned managed identity is enabled by default and is used for Storage when `storage_managed_identity.user_assigned_resource_id` is unset. A user-assigned managed identity can also be attached and selected by Acmebot with `acmebot.managed_identity_client_id`, and selected for Storage with `storage_managed_identity.user_assigned_resource_id`.
+Controls the Managed Identity configuration on the Function App. A system-assigned managed identity is enabled by default and is used for Storage when `storage_managed_identity.user_assigned_resource_id` is unset. It is also used for Key Vault references when `key_vault_reference_identity_resource_id` is unset. A user-assigned managed identity can also be attached and selected by Acmebot with `acmebot.managed_identity_client_id`, and selected for Storage with `storage_managed_identity.user_assigned_resource_id`.
 
 - `system_assigned` - (Optional) Whether to enable a system-assigned managed identity. Defaults to `true`. Can be `false` only when Storage and Acmebot are both configured to use an attached user-assigned managed identity.
 - `user_assigned_resource_ids` - (Optional) A set of user-assigned managed identity resource IDs to attach to the Function App.
@@ -944,6 +944,25 @@ DESCRIPTION
   }
 }
 
+variable "key_vault_reference_identity_resource_id" {
+  description = "The resource ID of a user-assigned managed identity attached through managed_identities.user_assigned_resource_ids to use for Key Vault references, or null to use the system-assigned identity."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.key_vault_reference_identity_resource_id == null || can(provider::azapi::parse_resource_id(
+      "Microsoft.ManagedIdentity/userAssignedIdentities",
+      var.key_vault_reference_identity_resource_id
+    ))
+    error_message = "key_vault_reference_identity_resource_id must be a valid user-assigned managed identity resource ID."
+  }
+
+  validation {
+    condition     = var.key_vault_reference_identity_resource_id == null ? true : contains([for resource_id in var.managed_identities.user_assigned_resource_ids : lower(resource_id)], lower(var.key_vault_reference_identity_resource_id))
+    error_message = "key_vault_reference_identity_resource_id must also be attached through managed_identities.user_assigned_resource_ids."
+  }
+}
+
 variable "maximum_instance_count" {
   type        = number
   description = "Maximum scale-out instance count for the Function App. Defaults to 10."
@@ -1161,24 +1180,5 @@ DESCRIPTION
       var.acmebot.dns_providers.united_domains != null ? "united_domains" : "",
     ])) > 0
     error_message = "At least one acmebot.dns_providers entry must be configured."
-  }
-}
-
-variable "key_vault_reference_identity" {
-  description = "The resource ID of a user-assigned managed identity attached through managed_identities.user_assigned_resource_ids to use for Key Vault references, or null to use the system-assigned identity."
-  type        = string
-  default     = null
-
-  validation {
-    condition = var.key_vault_reference_identity == null || can(provider::azapi::parse_resource_id(
-      "Microsoft.ManagedIdentity/userAssignedIdentities",
-      var.key_vault_reference_identity
-    ))
-    error_message = "key_vault_reference_identity must be a valid user-assigned managed identity resource ID."
-  }
-
-  validation {
-    condition     = var.key_vault_reference_identity == null ? true : contains([for resource_id in var.managed_identities.user_assigned_resource_ids : lower(resource_id)], lower(var.key_vault_reference_identity))
-    error_message = "key_vault_reference_identity must also be attached through managed_identities.user_assigned_resource_ids."
   }
 }
