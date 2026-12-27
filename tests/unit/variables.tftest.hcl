@@ -686,69 +686,6 @@ run "system_assigned_disabled_requires_storage_identity" {
   expect_failures = [var.storage_managed_identity]
 }
 
-run "key_vault_reference_identity_resource_id_accepts_attached_identity" {
-  command = plan
-
-  variables {
-    managed_identities = {
-      user_assigned_resource_ids = [
-        "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
-      ]
-    }
-    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-identity/providers/microsoft.managedidentity/userassignedidentities/id-acmebot"
-  }
-
-  assert {
-    condition     = module.this.resource.body.properties.keyVaultReferenceIdentity == var.key_vault_reference_identity_resource_id
-    error_message = "The Function App must use the selected identity for Key Vault references."
-  }
-}
-
-run "key_vault_reference_identity_resource_id_rejects_guid" {
-  command = plan
-
-  variables {
-    key_vault_reference_identity_resource_id = "11111111-1111-1111-1111-111111111111"
-  }
-
-  expect_failures = [var.key_vault_reference_identity_resource_id]
-}
-
-run "key_vault_reference_identity_resource_id_rejects_other_resource_types" {
-  command = plan
-
-  variables {
-    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.KeyVault/vaults/kv-test"
-  }
-
-  expect_failures = [var.key_vault_reference_identity_resource_id]
-}
-
-run "key_vault_reference_identity_resource_id_requires_selected_identity_to_be_attached" {
-  command = plan
-
-  variables {
-    managed_identities = {
-      user_assigned_resource_ids = [
-        "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-other"
-      ]
-    }
-    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
-  }
-
-  expect_failures = [var.key_vault_reference_identity_resource_id]
-}
-
-run "key_vault_reference_identity_resource_id_requires_attached_identity" {
-  command = plan
-
-  variables {
-    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
-  }
-
-  expect_failures = [var.key_vault_reference_identity_resource_id]
-}
-
 run "user_assigned_storage_identity_plan_successfully" {
   command = plan
 
@@ -1190,5 +1127,80 @@ run "route53_emits_only_supported_settings" {
       !contains(keys(local.acmebot_app_settings), "Acmebot__Route53__Region")
     )
     error_message = "Route 53 should receive the credentials without the unsupported Region setting."
+  }
+}
+
+run "key_vault_reference_identity_resource_id_accepts_attached_identity" {
+  command = plan
+
+  variables {
+    managed_identities = {
+      user_assigned_resource_ids = [
+        "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
+      ]
+    }
+    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg-identity/providers/microsoft.managedidentity/userassignedidentities/id-acmebot"
+  }
+
+  assert {
+    condition     = module.this.resource.body.properties.keyVaultReferenceIdentity == var.key_vault_reference_identity_resource_id
+    error_message = "The Function App must use the selected identity for Key Vault references."
+  }
+}
+
+run "key_vault_reference_identity_resource_id_rejects_guid" {
+  command = plan
+
+  variables {
+    key_vault_reference_identity_resource_id = "11111111-1111-1111-1111-111111111111"
+  }
+
+  expect_failures = [var.key_vault_reference_identity_resource_id]
+}
+
+run "key_vault_reference_identity_resource_id_rejects_other_resource_types" {
+  command = plan
+
+  variables {
+    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.KeyVault/vaults/kv-test"
+  }
+
+  expect_failures = [var.key_vault_reference_identity_resource_id]
+}
+
+run "key_vault_reference_identity_resource_id_requires_selected_identity_to_be_attached" {
+  command = plan
+
+  variables {
+    managed_identities = {
+      user_assigned_resource_ids = [
+        "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-other"
+      ]
+    }
+    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
+  }
+
+  expect_failures = [var.key_vault_reference_identity_resource_id]
+}
+
+run "key_vault_reference_identity_resource_id_requires_attached_identity" {
+  command = plan
+
+  variables {
+    key_vault_reference_identity_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-acmebot"
+  }
+
+  expect_failures = [var.key_vault_reference_identity_resource_id]
+}
+
+run "key_vault_reference_identity_resource_id_default" {
+  command = plan
+
+  variables {
+  }
+
+  assert {
+    condition     = module.this.resource.body.properties.keyVaultReferenceIdentity == "SystemAssigned"
+    error_message = "The Function App must not have a Key Vault reference identity by default and should use the system-assigned identity."
   }
 }
