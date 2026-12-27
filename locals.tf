@@ -272,5 +272,5 @@ locals {
     storage_table_data_contributor = "${local.subscription_resource_id}/providers/Microsoft.Authorization/roleDefinitions/0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3"
   }
 
-  key_vault_reference_identity = var.key_vault_reference_identity_resource_id ? var.key_vault_reference_identity_resource_id : "SystemAssigned"
+  key_vault_reference_identity = var.key_vault_reference_identity_resource_id != null ? var.key_vault_reference_identity_resource_id : "SystemAssigned"
 }
